@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>やべえ村</title>
+<style>
+:root{
+  --bg:#0b0c10;--panel:#14161d;--line:#2a2d39;--text:#e7e7e7;--muted:#9aa0ad;
+  --danger:#ff4d57;--ok:#82d173;--gold:#d7b25b;--purple:#b39ddb;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:#06070a;color:var(--text);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Noto Sans JP",monospace}
+body{display:flex;justify-content:center}
+#app{width:min(980px,100%);min-height:100vh;background:linear-gradient(#090a0e,#11131a 45%,#08090d);position:relative;overflow:hidden}
+.scan{position:absolute;inset:0;pointer-events:none;opacity:.08;background:repeating-linear-gradient(to bottom,#fff0 0,#fff0 3px,#fff 4px,#fff0 5px);mix-blend-mode:screen}
+header{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px;background:#0d0f14cc;backdrop-filter:blur(6px);position:sticky;top:0;z-index:10}
+.brand{font-weight:900;letter-spacing:.06em}
+.small{font-size:12px;color:var(--muted)}
+#scene{position:relative;height:285px;border-bottom:1px solid var(--line);overflow:hidden;background:#0a0c11}
+canvas{width:100%;height:100%;image-rendering:pixelated}
+.vignette{position:absolute;inset:0;box-shadow:inset 0 0 100px #000,inset 0 0 30px #000;pointer-events:none}
+#content{padding:18px 16px 120px}
+.day{font-size:12px;color:var(--gold);letter-spacing:.16em;text-transform:uppercase}
+h1{font-size:22px;margin:7px 0 14px}
+.story{line-height:1.9;color:#d7d9df;min-height:120px}
+.speaker{color:#fff;font-weight:800}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+button{appearance:none;border:1px solid #363a47;background:#171a22;color:#eee;border-radius:10px;padding:14px;text-align:left;font:inherit;cursor:pointer;transition:.15s}
+button:hover{transform:translateY(-1px);border-color:#6a7080}
+button:active{transform:scale(.99)}
+.choice b{color:#9fd4ff}
+.toolbar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:min(980px,100%);padding:10px 14px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;background:#090b10ee;border-top:1px solid var(--line);z-index:20}
+.toolbar button{padding:10px 12px;text-align:center;flex:1;font-size:12px}
+.overlay{position:fixed;inset:0;background:#050608f2;z-index:99;display:none;align-items:center;justify-content:center;padding:20px}
+.card{width:min(640px,100%);background:#11141b;border:1px solid #343846;border-radius:16px;padding:22px;box-shadow:0 20px 80px #000}
+.dead{color:var(--danger);font-size:12px;letter-spacing:.2em}
+.deadtitle{font-size:28px;font-weight:900;margin:8px 0}
+.redflash{animation:flash .55s}
+@keyframes flash{0%,100%{filter:none}20%{filter:brightness(1.6) contrast(1.5)}35%{filter:brightness(.5)}}
+.shake{animation:shake .35s}
+@keyframes shake{0%,100%{transform:none}25%{transform:translate(-6px,2px)}50%{transform:translate(5px,-2px)}75%{transform:translate(-3px,1px)}}
+.modalgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;max-height:55vh;overflow:auto}
+.badge{padding:10px;border:1px solid #303541;border-radius:10px;background:#0c0f15}
+.lock{opacity:.35}
+#titleScreen{position:fixed;inset:0;z-index:120;background:radial-gradient(circle at 50% 30%,#1a1d29,#07080b 60%);display:flex;align-items:center;justify-content:center;padding:20px}
+.titlebox{width:min(680px,100%);text-align:center}
+.logo{font-size:clamp(30px,8vw,58px);font-weight:1000;line-height:1.1;text-shadow:0 4px 0 #000;letter-spacing:.04em}
+.subtitle{color:#aaa;margin:10px 0 28px}
+.titleBtns{display:grid;gap:10px}
+.titleBtns button{text-align:center;padding:16px}
+.warning{font-size:11px;color:#8e93a2;margin-top:14px}
+.note{padding:10px 12px;border-left:3px solid var(--purple);background:#171422;margin:12px 0;color:#cfc7e8}
+.rule{padding:10px 12px;border:1px dashed #505566;background:#0b0d12;margin:10px 0}
+@media(max-width:620px){#scene{height:230px}.choices{grid-template-columns:1fr}h1{font-size:20px}.story{font-size:14px}.toolbar button{font-size:11px;padding:9px 6px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="scan"></div>
+  <header>
+    <div><div class="brand">やべえ村</div><div class="small" id="status">DAY 1 / Scene 1</div></div>
+    <div class="small" id="deathCount">死亡図鑑 0/60</div>
+  </header>
+  <div id="scene"><canvas id="cv" width="640" height="320"></canvas><div class="vignette"></div></div>
+  <div id="content">
+    <div class="day" id="dayLabel">DAY 1 — 引っ越し</div>
+    <h1 id="title">ようこそ、五日村へ</h1>
+    <div class="story" id="story"></div>
+    <div class="choices" id="choices"></div>
+  </div>
+  <div class="toolbar">
+    <button onclick="openBook()">☠ 死亡図鑑</button>
+    <button onclick="openNotes()">📓 メモ</button>
+    <button onclick="toggleAudio()" id="audioBtn">🔇 音 OFF</button>
+    <button onclick="restartDay()">↻ DAY最初</button>
+  </div>
+</div>
+
+<div id="gameover" class="overlay"><div class="card">
+  <div class="dead">GAME OVER</div>
+  <div class="deadtitle" id="deadTitle"></div>
+  <div id="deadText" style="line-height:1.8"></div>
+  <div class="note" id="deadHint"></div>
+  <button style="width:100%;text-align:center;margin-top:12px" onclick="retryDay()">その日の最初からやり直す</button>
+</div></div>
+
+<div id="modal" class="overlay"><div class="card">
+  <h2 id="modalTitle"></h2><div id="modalBody"></div>
+  <button style="width:100%;text-align:center;margin-top:14px" onclick="closeModal()">閉じる</button>
+</div></div>
+
+<div id="titleScreen">
+  <div class="titlebox">
+    <div class="logo">やべえ村</div>
+    
+    <div class="titleBtns">
+      <button onclick="newGame()">はじめから</button>
+      <button id="continueBtn" onclick="continueGame()">つづきから</button>
+    </div>
+    
+  </div>
+</div>
+
+<script>
+const DAYS=["引っ越し","村の決まり","この家、なんかおかしい","村から出られない","たくそん"];
+const deaths=Array.from({length:60},(_,i)=>({id:i+1,title:"未発見"}));
+const deathNames=[
+"表札に返事した男","初対面で煽った男","タダ飯に釣られた男","郵便受けを覗きすぎた男","寝落ち最速記録",
+"声量MAX","親切を信じた男","井戸に挨拶した男","祭囃子にノった男","ルールを声に出した男",
+"握手が長すぎた男","近道大好き男","鏡とジャンケンした男","窓を開けた男","とくちゃん被害・初級",
+"床下探検隊","怪異にツッコんだ男","ユカワを疑った男","お札をメモ帳にした男","深夜ラーメン優先男",
+"出口ダッシュ失敗","村人会議に飛び入りした男","とくちゃん被害・中級","鐘を鳴らした男","秘密を大声で読んだ男",
+"軽トラヒッチハイク男","地図を信じた男","村長に直球質問した男","神社で自撮りした男","裏道コンプリート男",
+"影を踏んだ男","家に帰れなかった男","とくちゃん被害・上級","ユカワの忠告を笑った男","お茶二杯目男",
+"橋を渡りきった男","トンネルで口笛男","村人に道を聞いた男","鍵穴ガン見男","偽物のユカワを信じた男",
+"たくそんに拍手した男","席を譲った男","ルールを破ったふりした男","とくちゃん被害・極","名前を三回言った男",
+"村長室でくつろいだ男","地下室の電気を点けた男","儀式に参加した男","優勝したと勘違いした男","ラスボスに敬語を忘れた男",
+"知ってるふりした男","とくちゃん最終被害","ユカワの秘密を暴露した男","村の鐘・最終章","選択肢を信じすぎた男",
+"帰れると思った男","最後にちょけた男","村長の本名を呼んだ男","五日目の犠牲","真エンド目前で死んだ男"
+];
+deathNames.forEach((n,i)=>deaths[i].title=n);
+
+const S={day:1,scene:0,deaths:[],notes:[],audio:false,flags:{}};
+const byDay={1:[],2:[],3:[],4:[],5:[]};
+
+function E(day,title,text,choices,bg="village"){byDay[day].push({title,text,choices,bg});}
+function C(label,next, note=null, flag=null){return {label,next,note,flag};}
+function D(label,id,text,hint){return {label,death:id,text,hint};}
+
+// DAY 1
+E(1,"格安物件、到着",
+`山道を抜けると、古い家が並ぶ小さな集落が見えてきた。<br><br>
+25歳の<strong>ニシくん</strong>は、ネットで見つけた格安の一軒家へ一人で引っ越してきた。<br>
+玄関先には、笑顔の村人が四人。なぜか全員、同じ角度で首をかしげている。`,
+[
+D("「どうも！今日から村のエースです！」と名乗る",2,"村人たちは同時に笑うのをやめた。次に気づいた時には、引っ越し祝いは終わっていた。","この村では、初対面で目立たない方がいい。"),
+C("軽く会釈して、名前だけ伝える",1,"村人は名前を妙に丁寧に聞き返してきた。","nameGiven"),
+D("無言で家に入る",1,"背後から自分の名前を呼ばれ、反射的に振り返ってしまった。","名前を呼ばれても、状況によっては返事をしない。"),
+D("「この村、事故物件とかあります？」と聞く",3,"村人の一人が『ありますよ』と答え、全員がニシくんの家を見た。","格安には理由がある。")
+],"house");
+
+E(1,"村長・たくそん",
+`夕方、村長を名乗る男がやってくる。<br><br>
+<span class="speaker">たくそん</span>「ようこそ五日村へ。困ったことがあれば、なんでも私に」<br><br>
+笑顔は穏やか。でも、家の中を見回す視線だけが妙に冷たい。`,
+[
+D("「じゃあ家の値段が安い理由を教えて」と聞く",28,"たくそんは一瞬だけ笑わなくなった。次の瞬間、話はそこで終わった。","村長に核心を直球で聞くのは危険。"),
+D("「村長ってラスボスっぽいっすね」と冗談を言う",50,"たくそんは『面白い人だ』と笑った。ニシくんは笑えなかった。","冗談が通じない相手もいる。"),
+C("世間話だけして、早めに切り上げる",2,"たくそんの靴には、赤黒い土が付いていた。","mayorMud"),
+D("握手しながら手相を見る",11,"握手は返ってきた。でも手を離してもらえなかった。","村長とは必要以上に接触しない。")
+],"mayor");
+
+E(1,"ユカワさん",
+`日が暮れる直前。家の塀の向こうから、双眼鏡を首に下げたおっさんが顔を出す。<br><br>
+<span class="speaker">ユカワ</span>「兄ちゃん。その家買ったんか。今夜だけは寝るな」<br>
+<span class="speaker">ニシ</span>「第一声がそれ？」<br>
+<span class="speaker">ユカワ</span>「あと、夜中に外から名前呼ばれても返事すんな」`,
+[
+C("理由を聞いて、真面目にメモする",3,"ユカワは『話が早いな』と少し安心したようだ。","trustYukawa"),
+D("「おっさんの方が怖いわ！」",18,"ユカワが帰ったあと、誰も警告してくれる人はいなくなった。","ユカワさんは怪しいが、今のところ敵ではない。"),
+D("双眼鏡を奪って覗く",4,"レンズの向こうに、覗いてはいけないものが映っていた。","ユカワの観察対象には近づかない。"),
+D("「今夜うち泊まります？」",5,"ユカワは断った。ニシくんは安心して寝た。そこが間違いだった。","今夜は寝るな。")
+],"yukawa");
+
+E(1,"差出人不明の紙",
+`23:41。郵便受けから紙が落ちる音。<br><br>
+<div class="rule">村で暮らすための決まり<br>
+一、夜、外から名前を呼ばれても返事をしないこと。<br>
+二、午前0時以降、窓を開けないこと。<br>
+三、玄関を三回叩く音がしても確認しないこと。<br>
+四、決まりを声に出して読まないこと。</div>
+外から声がする。<br>
+「ニシくーん……いるんやろ？」`,
+[
+D("「おるでー！」と返事する",1,"返事をした瞬間、玄関の向こうの声が嬉しそうに笑った。","第一の決まり。返事をしない。"),
+C("息を殺して無視する",4,"声はしばらく続いたあと、家の裏へ回っていった。","nightRule1"),
+D("「合言葉を言え！」と叫ぶ",17,"向こうもノリよく答えた。会話が成立してしまった。","怪異と会話を成立させない。"),
+D("カーテンを開けて確認する",14,"窓のすぐ外に、顔があった。","夜は窓を開けたり覗いたりしない。")
+],"night");
+
+E(1,"午前0時",
+`時計が0:00を指す。<br>
+玄関が、コン、コン、コン。<br><br>
+その直後、窓の外から<span class="speaker">とくちゃん</span>の声。<br>
+「ニシくーん！起きてるー！？ おーい！！」<br><br>
+ニシくん「誰やねんお前！！」`,
+[
+D("窓を開けて「静かにしろ！」",15,"とくちゃんは満面の笑みで手を振った。背後にいたものも、同じように手を振った。","とくちゃんの声に反応しない。"),
+D("玄関を開けて逃げる",6,"とくちゃんの声量で、外にいたものが全部集まってきた。","とくちゃんが騒いでいる時ほど外に出ない。"),
+C("布団に潜らず、電気を消して朝まで黙る",5,"夜明け直前、窓の外で『また明日』と声がした。","survivedDay1"),
+D("ルールの紙を大声で読み返す",10,"四つ目の決まりを読み終えた時、家じゅうの音が止まった。","決まりは声に出して読まない。")
+],"night");
+
+// DAY2
+E(2,"朝の訪問者",
+`DAY 2。玄関を開けると、昨日の村人が朝食を持って立っている。<br>
+<span class="speaker">村人</span>「村の歓迎料理です。残さずどうぞ」<br><br>
+ユカワのメモには一言。<br><strong>『村人から食い物もらうな』</strong>`,
+[
+D("無料なら食べる",3,"一口目は普通だった。二口目から、味が分からなくなった。","村人の食べ物は受け取らない。"),
+C("丁寧に断る",1,"村人は笑顔のまま、器を持って帰った。","foodRule"),
+D("ユカワさんに半分あげる",7,"ユカワは食べなかった。ニシくんだけが食べた。","人に押し付けても安全にはならない。"),
+D("匂いだけ嗅ぐ",7,"湯気を吸い込んだ瞬間、意識が遠のいた。","触らない・嗅がない・食べない。")
+],"village");
+
+E(2,"井戸端",
+`村の中央に、古い井戸がある。縄には赤い布。<br>
+近くの老婆が囁く。<br>
+「井戸に挨拶すると、村に認めてもらえるよ」`,
+[
+D("「今日からよろしくお願いします！」",8,"井戸の底から、同じ声で返事がきた。","井戸には話しかけない。"),
+D("石を落として深さを測る",16,"音は返ってこなかった。代わりに足元から音がした。","井戸に物を入れない。"),
+C("何もせず通り過ぎる",2,"老婆は初めて笑顔を消した。","wellRule"),
+D("とくちゃんを呼んで先にやらせる",23,"なぜか、とくちゃんではなくニシくんだけが被害を受けた。","とくちゃんを盾にしない。")
+],"well");
+
+E(2,"祭囃子",
+`昼なのに、山から祭囃子が聞こえる。村人たちが一斉に立ち止まった。<br>
+ユカワが小声で言う。<br>
+「聞こえてないふりせぇ」`,
+[
+D("リズムに合わせて手拍子",9,"山の方から、手拍子が一つ増えて返ってきた。","祭囃子に反応しない。"),
+C("聞こえていないふりを続ける",3,"数分後、音は消えた。","festivalRule"),
+D("スマホで録音する",24,"録音を停止した瞬間、背後で鐘が鳴った。","音を記録しようとしない。"),
+D("「いい曲っすね」とユカワに話しかける",34,"ユカワが青ざめた。返事をしたのは別の声だった。","この場では声も出さない。")
+],"shrine");
+
+E(2,"とくちゃんの親切",
+`夕暮れ。とくちゃんが自転車で現れる。<br>
+<span class="speaker">とくちゃん</span>「ニシくん！近道教えたる！こっちこっち！」<br>
+指差した先には、細い山道。`,
+[
+D("素直についていく",12,"近道は確かに近かった。戻る道がなくなるくらいには。","とくちゃんの近道は使わない。"),
+D("自転車を借りて一人で行く",29,"途中に神社があり、止まることも戻ることもできなかった。","とくちゃん関連の移動手段を信用しない。"),
+C("無視して大通りを帰る",4,"とくちゃんは『またなー！』と逆方向へ走っていった。","ignoreToku"),
+D("追い返すため大声を出す",6,"村中の犬が一斉に吠え始めた。","夕方以降、大声は危険。")
+],"road");
+
+E(2,"鏡の中",
+`家に戻ると、洗面所の鏡に知らない文字。<br>
+<strong>『村長の家には地下がある』</strong><br><br>
+振り返ると誰もいない。もう一度鏡を見ると、自分の像だけが笑っている。`,
+[
+D("鏡の自分にジャンケンを挑む",13,"勝った。なのに、鏡の中のニシくんだけが喜んでいた。","鏡の異変には反応しない。"),
+C("鏡を布で隠す",5,"文字だけは覚えておくことにした。","地下室の噂","mayorBasement"),
+D("鏡を割る",31,"破片の一つ一つに、違う表情の自分が映った。","鏡を壊さない。"),
+D("文字を大声で読む",25,"家の外で誰かが『聞いたぞ』と答えた。","秘密は声に出さない。")
+],"house");
+
+// DAY3
+E(3,"床下の音",
+`DAY 3。朝から床下を何かが這う音がする。<br>
+ユカワは家に来るなり畳を見て言った。<br>
+「この家、前にも移住者が住んどった」`,
+[
+D("すぐ畳を剥がして潜る",16,"床下には、こちらを待っていたような跡が残っていた。","床下は準備なしで入らない。"),
+C("ユカワに先に調べてもらう",1,"床下から古い手帳が見つかった。","oldDiary"),
+D("「ゴキブリっすか？」と床を叩く",17,"叩き返された。三回。","三回の返事は危険。"),
+D("無視して昼寝する",20,"目覚めた時、床下の音は天井に移っていた。","昼でも油断しない。")
+],"house");
+
+E(3,"前の住人の日記",
+`手帳には、前の住人の記録。<br><br>
+<div class="note">『格安物件は餌だ。村は外から人を呼ぶ。五日目に“迎え入れ”がある。村長は毎回同じ顔をしている。』</div>
+最後のページだけ破られている。`,
+[
+C("重要部分を写真ではなく手書きで写す",2,"ユカワが『それが正解や』と頷く。","五日目に迎え入れ","day5Rite"),
+D("スマホで全部撮影する",39,"写真を確認すると、写っていないはずの鍵穴が画面いっぱいに映った。","この村では電子機器の記録が信用できない。"),
+D("日記を村長へ持っていく",28,"たくそんは『落とし物ですね』と笑った。","証拠を村長に見せない。"),
+D("最後のページを探して床下へ潜る",16,"ニシくんの探索は床下で終了した。","最後のページは別の場所にある。")
+],"diary");
+
+E(3,"ユカワの秘密",
+`ユカワの家。棚には怪異の足跡拓本、鳴らない鈴、誰のものか分からない表札。<br>
+<span class="speaker">ニシ</span>「やっぱ変態やん」<br>
+<span class="speaker">ユカワ</span>「研究家と言え」<br><br>
+ユカワは昔、弟をこの村で失ったと話す。`,
+[
+C("冗談をやめて、最後まで話を聞く",3,"ユカワがニシくんを助ける理由が少し分かった。","ユカワは弟を失った","yukawaBrother"),
+D("「そのコレクション売れそうっすね」",18,"ユカワは本気で怒って帰れと言った。その帰り道が危険だった。","ユカワの過去を茶化さない。"),
+D("村人にユカワの話を聞きに行く",53,"村人は嬉しそうに『よく知ってますね』と言った。","ユカワの秘密を村人に話さない。"),
+D("表札コレクションから自分の名字を探す",19,"見つけてしまった。まだ作られていないはずの自分の表札を。","コレクションには触らない。")
+],"yukawa");
+
+E(3,"村長宅の裏",
+`夜。ユカワと村長宅を遠くから観察する。<br>
+裏口から村人が次々地下へ入っていく。<br>
+そこへ、とくちゃんが現れた。`,
+[
+D("とくちゃんに口止め料を渡す",33,"とくちゃんは受け取った直後、大声で『ニシくんから金もろたー！』と叫んだ。","とくちゃんに交渉は通じない。"),
+C("ユカワと一緒に即座に撤退する",4,"地下への入口だけ確認できた。","basementEntrance"),
+D("一人で地下へ侵入する",46,"地下室の椅子は一つだけ空いていた。ニシくん用だった。","DAY3ではまだ地下へ入らない。"),
+D("とくちゃんを地下へ押し込む",23,"なぜか数分後、とくちゃんだけ普通に戻ってきた。","とくちゃんは妙に死なない。")
+],"mayor");
+
+E(3,"赤い封筒",
+`帰宅すると玄関に赤い封筒。<br>
+中には破られた日記の最後のページ。<br>
+<strong>『村長の名前を三度呼ぶな。名前は鍵になる。』</strong>`,
+[
+D("試しに「たくそん」を三回言う",45,"三回目を言い終える前に、玄関の鍵が勝手に開いた。","名前を三回呼ばない。"),
+C("声に出さず、内容だけ覚える",5,"封筒は数分後、灰になった。","たくそんの名を三度呼ばない","nameKey"),
+D("ユカワに電話で読み上げる",25,"電話の向こうからユカワ以外の声が返事した。","重要な言葉を通話で読み上げない。"),
+D("燃やして忘れる",51,"忘れたつもりだった。五日目、その情報が必要になった。","情報は捨てない。")
+],"night");
+
+// DAY4
+E(4,"村を出る",
+`DAY 4。ニシくんは車で村を出ようとする。<br>
+一本道を20分走ったはずなのに、また自宅前へ戻ってきた。<br>
+ユカワ「今日から村は閉じた。五日目まで出られん」`,
+[
+D("速度を上げて突破する",36,"橋の向こうには進めた。問題は、向こう側にも同じ村があったこと。","力ずくでは出られない。"),
+C("脱出を諦め、村の仕組みを調べる",1,"逃げるより、五日目を止めるしかない。","villageClosed"),
+D("トンネルを徒歩で抜ける",37,"口笛を吹いていないのに、奥から口笛が返ってきた。","トンネルは使わない。"),
+D("村人に出口を聞く",38,"村人全員が同じ方向を指差した。そこに道はなかった。","村人に脱出方法を聞かない。")
+],"road");
+
+E(4,"村人会議",
+`公民館に村人が集まっている。外から聞き耳を立てると、<br>
+「明日、新しい者を迎える」<br>
+「家はもう選んだ」<br>
+「村長がお決めになった」`,
+[
+D("堂々と中に入って『俺の話？』",22,"会議はすぐに歓迎会へ変更された。","村人の集まりには入らない。"),
+C("窓から必要な情報だけ聞いて離れる",2,"明日の儀式は村長宅の地下で行われると分かった。","儀式は村長宅地下","riteLocation"),
+D("録音しながら最後まで聞く",39,"録音には会議の声ではなく、自分の寝言が入っていた。","電子記録に頼らない。"),
+D("とくちゃんを潜入させる",44,"とくちゃんは成功した。でも戻ってくるなり全部大声で報告した。","とくちゃんを隠密行動に使わない。")
+],"hall");
+
+E(4,"偽物",
+`夜、家の前にユカワが立っている。<br>
+<span class="speaker">ユカワ？</span>「ニシくん、地下へ行くぞ。今すぐ」<br><br>
+でも今日はユカワから「夜は俺が迎えに行かん」と言われていた。`,
+[
+D("信用してついていく",40,"偽物は曲がり角でユカワの顔をやめた。","本物のユカワは今夜迎えに来ない。"),
+C("カーテン越しに無視する",3,"偽物はしばらく立ったあと、村長宅の方へ歩いていった。","fakeYukawa"),
+D("「変態！」と呼んで反応を見る",17,"偽物も怒った。本物との見分けにはならなかった。","挑発で判別しない。"),
+D("玄関越しに合言葉を決めようとする",1,"会話を始めた時点で遅かった。","夜の訪問者と会話しない。")
+],"night");
+
+E(4,"とくちゃんの正体？",
+`裏庭で、とくちゃんが一人で何かを埋めている。<br>
+ニシくんに気づくと、いつもの調子で笑った。<br>
+「明日で終わりやな、ニシくん！」`,
+[
+C("近づかず『何が終わる？』とも聞かず観察だけする",4,"とくちゃんが埋めたのは、古い村長の写真だった。顔は今のたくそんと同じ。","sameMayor"),
+D("写真を奪う",33,"とくちゃんが大声で泣き出し、村人が集まってきた。","とくちゃんを刺激しない。"),
+D("一緒に埋める",44,"埋め終わった直後、とくちゃんが『次ニシくんな！』と笑った。","共同作業しない。"),
+D("「お前、実は味方？」と聞く",52,"とくちゃんは答えず、いつも以上に危険なことをした。","とくちゃんの立場を直接確認しない。")
+],"yard");
+
+E(4,"最後の作戦",
+`ユカワの家。二人で五日目の作戦を立てる。<br>
+村長宅地下へ入り、“迎え入れ”を止める。<br><br>
+ユカワ「たくそんは人間やない。名前と村のルールで形を保っとる」`,
+[
+C("これまでのメモを整理して眠らず待つ",5,"必要な情報は揃った。いよいよ五日目。","readyFinal"),
+D("景気づけに酒盛りする",35,"村人からもらった酒だった。","五日目前夜に飲食しない。"),
+D("村長を今夜倒しに行く",49,"ラスボス戦の開始時刻を間違えた。","決戦は五日目。"),
+D("とくちゃんも作戦会議に呼ぶ",6,"数分後、村中に作戦が知れ渡った。","とくちゃんに計画を共有しない。")
+],"yukawa");
+
+// DAY5
+E(5,"五日目",
+`DAY 5。村の鐘が一度だけ鳴る。<br>
+家の外には村人が並び、全員がニシくんの家を見ている。<br>
+ユカワからの置き手紙。<br><strong>『俺は先に地下へ行く。絶対、村人について行くな』</strong>`,
+[
+D("村人の案内に従う",48,"歓迎の列は、最初からニシくんを待っていた。","村人の案内に従わない。"),
+C("裏道から単独で村長宅へ向かう",1,"ユカワが残した印を辿る。","finalInfiltration"),
+D("鐘をもう一度鳴らす",54,"二度目の鐘は、村の外まで響いた。","鐘には触らない。"),
+D("家に立てこもる",56,"五日目は家そのものが出口ではなく入口になる。","五日目は動く必要がある。")
+],"village");
+
+E(5,"地下への扉",
+`村長宅の地下。扉には文字。<br>
+<strong>『名を三度唱え、迎えを乞え』</strong><br><br>
+前の住人の日記には「村長の名前を三度呼ぶな」とあった。`,
+[
+D("たくそん、たくそん、たくそん",58,"扉は開いた。開けてはいけない方法で。","名前を三度唱えない。"),
+C("名前を言わず、扉を三回だけノックする",2,"内側からユカワが一度だけノックを返した。扉が少し開く。","finalDoor"),
+D("『迎えに来ました』と言う",55,"言葉の主語が逆だった。迎えられる側になった。","儀式の文言を口にしない。"),
+D("とくちゃんを呼ぶ",52,"なぜか来た。そして全部台無しにした。","最終局面でもとくちゃんを呼ばない。")
+],"basement");
+
+E(5,"たくそん",
+`地下中央。古い椅子に村長たくそんが座っている。<br>
+周囲には歴代の移住者の表札。<br><br>
+<span class="speaker">たくそん</span>「五日間、よく頑張りました。あなたが次の“村長”です」<br>
+<span class="speaker">ニシ</span>「いや職業選択の自由どこいった」`,
+[
+D("「給料いくらです？」",57,"交渉が成立したように見えた。契約内容を読む時間はなかった。","ラスボス相手にちょけない。"),
+C("返事をせず、ユカワが教えた祭壇を見る",3,"祭壇に村長の古い名札がある。","oldNameplate"),
+D("「断る！」と大声で宣言",50,"地下全体が返事をした。","大声で拒絶しない。"),
+D("椅子に座ってみる",46,"ぴったりだった。最初からサイズが合うように作られていた。","村長の椅子には座らない。")
+],"mayor");
+
+E(5,"最後のルール",
+`祭壇の名札には<strong>「多久村 孫一」</strong>。<br>
+“たくそん”は名前ではなく、村人が長年使ってきた呼び名だった。<br><br>
+ユカワが叫ぶ。<br>
+「ニシくん！あいつは“呼ばれた名前”で形を保っとる！でも本名を三度呼んだら逆に儀式が完成する！」`,
+[
+D("本名を三回呼ぶ",58,"三度目で、たくそんの笑顔が完全なものになった。","本名も三度呼ばない。"),
+D("『たくそん』を三回呼ぶ",45,"呼び名でも三度は三度だった。","三回繰り返すこと自体が危険。"),
+C("名札を裏返し、誰の名前も呼ばない",4,"地下の灯りが一つずつ消え始める。","breakName"),
+D("名札を持って逃げる",59,"持ち出した瞬間、村人全員が地下へ降りてきた。","名札はその場で無効化する。")
+],"basement");
+
+E(5,"とくちゃん、最終乱入",
+`儀式が崩れ始める。そこへ階段から聞き慣れた声。<br>
+<span class="speaker">とくちゃん</span>「ニシくーーーん！！ 忘れ物ーーー！！」<br>
+村中の怪異が反応する。<br>
+<span class="speaker">ニシ</span>「最後までお前か！！」`,
+[
+D("とくちゃんに怒鳴り返す",52,"史上最大のとくちゃん被害が発生した。","とくちゃんには返事をしない。"),
+D("とくちゃんを助けに走る",44,"本人は普通に逃げ切った。ニシくんだけ残った。","とくちゃんは放っておいても妙に無事。"),
+C("完全無視して祭壇の灯りを消す",5,"とくちゃんの声が遠ざかる。たくそんの姿が崩れていく。","ignoreFinalToku"),
+D("「忘れ物なに！？」と聞く",6,"とくちゃんは『スマホ！』と叫んだ。会話した時点で終わった。","最終局面でも会話しない。")
+],"basement");
+
+E(5,"最後の選択",
+`たくそんの姿が薄れていく。<br>
+<span class="speaker">たくそん</span>「ここを壊せば、村に残った者たちも消えるぞ」<br><br>
+ユカワは何も言わない。ただ、ニシくんを見る。<br>
+地下の壁には、前の住人たちの名前が無数に刻まれている。`,
+[
+D("「じゃあ村長だけ倒して村は残す」",55,"都合のいい選択肢は存在しなかった。","村そのものが儀式。"),
+C("祭壇を壊し、村の仕組みごと終わらせる",6,"五日村を支えていた音が、完全に止まった。","TRUEEND"),
+D("ユカワに決めてもらう",60,"ユカワは『自分で決めろ』と言った。その一瞬が命取りになった。","最後はニシくん自身が決める。"),
+D("「一旦帰って考えよ」と撤退する",49,"ラスボスは撤退を待ってくれなかった。","ここが最後の選択。")
+],"final");
+
+function getScene(){ return byDay[S.day][S.scene]; }
+
+function save(){
+  localStorage.setItem("nishi5_save",JSON.stringify(S));
+  updateStatus();
+}
+function load(){
+  const raw=localStorage.getItem("nishi5_save");
+  if(!raw) return false;
+  try{Object.assign(S,JSON.parse(raw)); return true}catch(e){return false}
+}
+function newGame(){
+  Object.assign(S,{day:1,scene:0,deaths:[],notes:[],audio:false,flags:{}});
+  save();document.getElementById("titleScreen").style.display="none";render(); 
+}
+function continueGame(){
+  if(!load()) return;
+  document.getElementById("titleScreen").style.display="none";render();
+}
+function updateContinue(){
+  document.getElementById("continueBtn").disabled=!localStorage.getItem("nishi5_save");
+}
+function render(){
+  const sc=getScene(); if(!sc){nextDay();return;}
+  document.getElementById("dayLabel").textContent=`DAY ${S.day} — ${DAYS[S.day-1]}`;
+  document.getElementById("title").textContent=sc.title;
+  document.getElementById("story").innerHTML=sc.text;
+  const box=document.getElementById("choices"); box.innerHTML="";
+  sc.choices.forEach((ch,i)=>{
+    const b=document.createElement("button"); b.className="choice";
+    b.innerHTML=`<b>${i+1}.</b> ${ch.label}`; b.onclick=()=>choose(ch); box.appendChild(b);
+  });
+  drawScene(sc.bg,S.day,S.scene);
+  updateStatus(); save();
+}
+function choose(ch){
+  beep(220,0.05);
+  if(ch.death){ gameOver(ch); return; }
+  if(ch.note && !S.notes.includes(ch.note))S.notes.push(ch.note);
+  if(ch.flag)S.flags[ch.flag]=true;
+  S.scene=ch.next;
+  if(S.scene>=byDay[S.day].length) nextDay(); else render();
+}
+function nextDay(){
+  if(S.day<5){S.day++;S.scene=0;save();render();}
+  else win();
+}
+function gameOver(ch){
+  if(!S.deaths.includes(ch.death))S.deaths.push(ch.death);
+  save();
+  const app=document.getElementById("app");app.classList.add("redflash","shake");setTimeout(()=>app.classList.remove("redflash","shake"),650);
+  lowBoom();
+  document.getElementById("deadTitle").textContent=`#${String(ch.death).padStart(2,"0")} ${deaths[ch.death-1].title}`;
+  document.getElementById("deadText").textContent=ch.text;
+  document.getElementById("deadHint").textContent="攻略メモ：" + ch.hint;
+  document.getElementById("gameover").style.display="flex";
+}
+function retryDay(){
+  document.getElementById("gameover").style.display="none";
+  S.scene=0;save();render();
+}
+function restartDay(){S.scene=0;save();render();}
+function updateStatus(){
+  document.getElementById("status").textContent=`DAY ${S.day} / Scene ${S.scene+1}`;
+  document.getElementById("deathCount").textContent=`死亡図鑑 ${S.deaths.length}/60`;
+}
+function openBook(){
+  document.getElementById("modalTitle").textContent="☠ 死亡エンド図鑑";
+  document.getElementById("modalBody").innerHTML='<div class="modalgrid">'+deaths.map(d=>{
+    const got=S.deaths.includes(d.id);
+    return `<div class="badge ${got?'':'lock'}"><strong>#${String(d.id).padStart(2,'0')}</strong><br>${got?d.title:'？？？？？？'}</div>`;
+  }).join("")+'</div>';
+  document.getElementById("modal").style.display="flex";
+}
+function openNotes(){
+  document.getElementById("modalTitle").textContent="📓 ニシくんのメモ";
+  document.getElementById("modalBody").innerHTML=S.notes.length?S.notes.map(n=>`<div class="rule">${n}</div>`).join(""):"まだ重要な情報はない。";
+  document.getElementById("modal").style.display="flex";
+}
+function closeModal(){document.getElementById("modal").style.display="none";}
+
+function win(){
+  save();
+  document.getElementById("modalTitle").textContent="TRUE END — 五日目の朝";
+  document.getElementById("modalBody").innerHTML=`
+  <p style="line-height:1.9">地下が崩れ、夜明けとともに五日村の道が初めて外へつながった。</p>
+  <p style="line-height:1.9">ユカワ「……終わったな、ニシくん」<br>
+  ニシ「引っ越して5日で家なくなったんすけど」<br>
+  ユカワ「命あるだけマシや」</p>
+  <p style="line-height:1.9">少し離れた道路脇で、とくちゃんが自転車に乗って手を振っている。</p>
+  <p><strong>とくちゃん「ニシくーん！次どこ引っ越すんー！？」</strong></p>
+  <p style="text-align:center;font-size:28px">完</p>
+  <div class="note">死亡図鑑 ${S.deaths.length}/60。まだ見ていないGAME OVERを集めるため、各DAYをやり直せます。</div>`;
+  document.getElementById("modal").style.display="flex";
+  S.day=5;S.scene=byDay[5].length-1;
+}
+
+let ac=null, master=null, ambient=null;
+function toggleAudio(){
+  S.audio=!S.audio;
+  document.getElementById("audioBtn").textContent=S.audio?"🔊 音 ON":"🔇 音 OFF";
+  if(S.audio){startAudio();} else stopAudio();
+  save();
+}
+function startAudio(){
+  if(ac) return;
+  ac=new (window.AudioContext||window.webkitAudioContext)();
+  master=ac.createGain(); master.gain.value=.06; master.connect(ac.destination);
+  const osc=ac.createOscillator(),g=ac.createGain();
+  osc.type="sine";osc.frequency.value=55;g.gain.value=.5;
+  osc.connect(g);g.connect(master);osc.start();
+  ambient={osc,g};
+  setInterval(()=>{if(ac&&S.audio){beep(110+Math.random()*30,.08,.012)}},7000);
+}
+function stopAudio(){if(ac){ac.close();ac=null;ambient=null}}
+function beep(freq=220,dur=.05,vol=.03){
+  if(!S.audio||!ac)return;
+  const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=freq;o.type="square";
+  g.gain.value=vol;o.connect(g);g.connect(ac.destination);o.start();g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+dur);o.stop(ac.currentTime+dur);
+}
+function lowBoom(){ if(!S.audio)return; beep(48,.45,.08); }
+
+const cv=document.getElementById("cv"),ctx=cv.getContext("2d");
+function px(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
+function drawScene(type,day,scene){
+  ctx.imageSmoothingEnabled=false;
+  px(0,0,640,320,type==="night"||type==="basement"?"#090b12":"#111722");
+  // sky
+  if(type!=="basement"){
+    px(0,0,640,145,type==="night"?"#0c1020":day>=4?"#30313a":"#293648");
+    if(type==="night"){px(500,28,28,28,"#c7cbd4");px(508,24,28,28,"#0c1020")}
+    for(let i=0;i<25;i++){let x=(i*83+scene*37)%640,y=(i*31)%120;px(x,y,2,2,"#8993a8")}
+    // mountains
+    ctx.fillStyle="#151b24";ctx.beginPath();ctx.moveTo(0,155);for(let i=0;i<9;i++)ctx.lineTo(i*85,70+(i%3)*24);ctx.lineTo(640,160);ctx.closePath();ctx.fill();
+    px(0,155,640,165,"#181a1f");
+    // road
+    ctx.fillStyle="#25272d";ctx.beginPath();ctx.moveTo(275,160);ctx.lineTo(365,160);ctx.lineTo(515,320);ctx.lineTo(120,320);ctx.closePath();ctx.fill();
+    // houses
+    for(let i=0;i<5;i++){
+      let x=35+i*125,y=155+(i%2)*16;
+      px(x,y,72,56,"#262a31");px(x+10,y+13,16,18,"#8d6a3f");px(x+44,y+13,16,18,"#8d6a3f");
+      ctx.fillStyle="#17191e";ctx.beginPath();ctx.moveTo(x-8,y);ctx.lineTo(x+36,y-32);ctx.lineTo(x+80,y);ctx.fill();
+    }
+  } else {
+    px(0,0,640,320,"#09090d");px(70,0,500,320,"#17131a");
+    for(let x=90;x<560;x+=55)px(x,30,22,80,"#2b2027");
+    px(170,230,300,18,"#2c2229");px(260,175,120,55,"#4b2e31");
+    for(let i=0;i<10;i++)px(120+i*42,112,18,24,"#6a4d38");
+  }
+  // characters silhouettes depending type
+  if(["yukawa"].includes(type)) drawPerson(500,175,"#565d69",true);
+  if(["mayor"].includes(type)) drawPerson(480,170,"#3a3036",false);
+  if(["village","hall"].includes(type)){for(let i=0;i<4;i++)drawPerson(420+i*42,185+(i%2)*3,"#30323a",false)}
+  if(type==="well"){px(455,210,88,18,"#333740");px(468,175,62,38,"#1c1f26")}
+}
+function drawPerson(x,y,c,hat){
+  px(x,y,26,48,c);px(x+4,y-20,18,20,"#b4a18e");px(x+5,y+48,6,22,c);px(x+16,y+48,6,22,c);
+  if(hat){px(x,y-26,28,7,"#2d3138");px(x+5,y-32,18,8,"#2d3138")}
+}
+updateContinue();
+</script>
+</body>
+</html>
